@@ -1,0 +1,24 @@
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# ─── Media System State Tracking ─────────────────────────────────────────────
+input_select:
+  media_system_mode:
+    name: Media System Mode
+    icon: mdi:television
+    options:
+      - "Off"
+      - Audio
+      - Cinema
+    initial: "Off"
+
+# TV state is read directly from Cast: media_player.65oled865_12
+# No need for input_boolean tracking!

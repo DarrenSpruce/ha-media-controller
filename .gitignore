@@ -1,0 +1,21 @@
+# Home Assistant runtime files
+home-assistant.log
+home-assistant.log.*
+home-assistant_v2.db
+home-assistant_v2.db-shm
+home-assistant_v2.db-wal
+.ha_run.lock
+.HA_VERSION
+
+# Secrets (contains passwords/tokens)
+secrets.yaml
+
+# Storage and cache
+.storage/
+.cloud/
+.cache/
+deps/
+tts/
+
+# OS files
+.DS_Store

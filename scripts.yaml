@@ -1,0 +1,288 @@
+# ─── Media System Scripts ─────────────────────────────────────────────────────
+# TV power: network control via Android TV Remote (media_player.tpm191e)
+# TV state: read from Cast (media_player.65oled865_12) — always accurate
+# MXN10: native Cambridge Audio integration (media_player.mxn10_2e_2)
+# IR: Broadlink for home cinema amp and audio switch only
+
+# ── Activate Audio Mode ──────────────────────────────────────────────────────
+activate_audio_mode:
+  alias: "Activate Audio Mode"
+  icon: mdi:music
+  description: "Power on MXN10 streamer, switch audio to streamer input. If coming from Cinema, turn off TV and home cinema amp."
+  sequence:
+    # If coming from Cinema mode, turn off cinema gear
+    - if:
+        - condition: state
+          entity_id: input_select.media_system_mode
+          state: "Cinema"
+      then:
+        # Turn off TV via network (discrete off — no toggle risk!)
+        - if:
+            - condition: template
+              value_template: "{{ states('media_player.65oled865_12') not in ['off', 'unavailable', 'unknown'] }}"
+          then:
+            - action: media_player.turn_off
+              target:
+                entity_id: media_player.tpm191e
+            - delay: 0.5
+        # Turn off home cinema amp
+        - action: remote.send_command
+          target:
+            entity_id: remote.ir_universal_remote_hub
+          data:
+            command: "b64:JgBoAAABHI8REhEUEBMREhETEhIREhE3ERMQExESEhMRNRE3ETYRExE2ETcRNhE2ETcRExATETcREhETEBMSEhETEDcRNhETEQAFhAABHEkRAAvrAAEdSBEAC+sAAR1IEQAL6wABHUkQAA0F"
+        - delay: 0.5
+    # Power on MXN10
+    - action: media_player.turn_on
+      target:
+        entity_id: media_player.mxn10_2e_2
+    - delay: 3
+    # Switch audio to streamer input
+    - action: remote.send_command
+      target:
+        entity_id: remote.ir_universal_remote_hub
+      data:
+        command: "b64:JgBYAAABHZEREhISEhISEhISERITEhI1EjYSNhI2EjYSNRI2EjYSEhI2ETcREhI3ETYTERISEhIRExISEjUTEhESEjcRNhI2EgAE6QABHkgSAAvuAAEdSRIADQU="
+    # Update state
+    - service: input_select.select_option
+      data:
+        entity_id: input_select.media_system_mode
+        option: Audio
+
+# ── Activate Cinema Mode ─────────────────────────────────────────────────────
+activate_cinema_mode:
+  alias: "Activate Cinema Mode"
+  icon: mdi:filmstrip
+  description: "Power-cycle MXN10 to wake home cinema amp, turn on TV, switch audio to TV input."
+  sequence:
+    # Power-cycle MXN10 (off then on) to wake the amp via trigger
+    - action: media_player.turn_off
+      target:
+        entity_id: media_player.mxn10_2e_2
+    - delay: 2
+    - action: media_player.turn_on
+      target:
+        entity_id: media_player.mxn10_2e_2
+    - delay: 3
+    # Turn on TV via network (discrete on — no toggle risk!)
+    - if:
+        - condition: template
+          value_template: "{{ states('media_player.65oled865_12') in ['off', 'unavailable', 'unknown'] }}"
+      then:
+        - action: media_player.turn_on
+          target:
+            entity_id: media_player.tpm191e
+        - delay: 3
+    # Turn on home cinema amp
+    - action: remote.send_command
+      target:
+        entity_id: remote.ir_universal_remote_hub
+      data:
+        command: "b64:JgBwAAABHY4RFBESERMQExETERMQExE3ERIREhEUERIRNhE3ETYRExESETcREhE2ERMRExE2ETYRNxETEDYSExA2ETcRExATEQAFgwABHkgQAAvrAAEdSBEAC+oAAR1JEQAL6gABHUgRAAvrAAEcSBEADQU="
+    - delay: 0.5
+    # Switch audio to TV input
+    - action: remote.send_command
+      target:
+        entity_id: remote.ir_universal_remote_hub
+      data:
+        command: "b64:JgBIAAABHo8SEhISEhISERMSEhIREhI3ETYTNRI2EjYRNxI2EjYREhMSEjUSExE2EjYSEhISEhISNRMSEjUSExISETYTNRI2EgANBQ=="
+    # Update state
+    - service: input_select.select_option
+      data:
+        entity_id: input_select.media_system_mode
+        option: Cinema
+
+# ── System Off ────────────────────────────────────────────────────────────────
+media_system_off:
+  alias: "Media System Off"
+  icon: mdi:power
+  description: "Turn everything off. Discrete off commands — safe to repeat."
+  sequence:
+    # Always turn off MXN10
+    - action: media_player.turn_off
+      target:
+        entity_id: media_player.mxn10_2e_2
+    # Always turn off home cinema amp (discrete off IR)
+    - action: remote.send_command
+      target:
+        entity_id: remote.ir_universal_remote_hub
+      data:
+        command: "b64:JgBoAAABHI8REhEUEBMREhETEhIREhE3ERMQExESEhMRNRE3ETYRExE2ETcRNhE2ETcRExATETcREhETEBMSEhETEDcRNhETEQAFhAABHEkRAAvrAAEdSBEAC+sAAR1IEQAL6wABHUkQAA0F"
+    - delay: 0.5
+    # Turn off TV via network (discrete off — always safe)
+    - if:
+        - condition: template
+          value_template: "{{ states('media_player.65oled865_12') not in ['off', 'unavailable', 'unknown'] }}"
+      then:
+        - action: media_player.turn_off
+          target:
+            entity_id: media_player.tpm191e
+    # Reset mode
+    - service: input_select.select_option
+      data:
+        entity_id: input_select.media_system_mode
+        option: "Off"
+
+# ── Toggle TV (long-press override) ──────────────────────────────────────────
+toggle_tv:
+  alias: "Toggle TV"
+  icon: mdi:television
+  description: "Toggle TV on/off based on actual Cast state, using network control."
+  sequence:
+    - if:
+        - condition: template
+          value_template: "{{ states('media_player.65oled865_12') in ['off', 'unavailable', 'unknown'] }}"
+      then:
+        - action: media_player.turn_on
+          target:
+            entity_id: media_player.tpm191e
+      else:
+        - action: media_player.turn_off
+          target:
+            entity_id: media_player.tpm191e
+
+# ── Volume Up (Tap — short press) ────────────────────────────────────────────
+media_volume_up_tap:
+  alias: "Media Volume Up (Tap)"
+  icon: mdi:volume-plus
+  description: "Short press volume up — MXN10 +3 steps in Audio, 2 IR pulses in Cinema."
+  sequence:
+    - choose:
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Audio"
+          sequence:
+            - repeat:
+                count: 3
+                sequence:
+                  - action: media_player.volume_up
+                    target:
+                      entity_id: media_player.mxn10_2e_2
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Cinema"
+          sequence:
+            - repeat:
+                count: 2
+                sequence:
+                  - action: remote.send_command
+                    target:
+                      entity_id: remote.ir_universal_remote_hub
+                    data:
+                      command: "b64:JgBwAAABHI8RExETEBMRExETEBMREhI2ERMQFBESERMQNxE2ETcREhE3ETYRNxATERISExA2ETcRExATERMRNhI2ETYQFBESEQAFhQABHEgSAAvrAAEcSREAC+wAARxJEQAL6wABHEkRAAvsAAEcSREADQU="
+                  - delay: 0.15
+
+# ── Volume Up (Hold — repeat events) ─────────────────────────────────────────
+media_volume_up_hold:
+  alias: "Media Volume Up (Hold)"
+  icon: mdi:volume-plus
+  mode: single
+  description: "Hold volume up — MXN10 +1 step in Audio, 1 IR pulse in Cinema."
+  sequence:
+    - choose:
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Audio"
+          sequence:
+            - action: media_player.volume_up
+              target:
+                entity_id: media_player.mxn10_2e_2
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Cinema"
+          sequence:
+            - action: remote.send_command
+              target:
+                entity_id: remote.ir_universal_remote_hub
+              data:
+                command: "b64:JgBwAAABHI8RExETEBMRExETEBMREhI2ERMQFBESERMQNxE2ETcREhE3ETYRNxATERISExA2ETcRExATERMRNhI2ETYQFBESEQAFhQABHEgSAAvrAAEcSREAC+wAARxJEQAL6wABHEkRAAvsAAEcSREADQU="
+
+# ── Volume Down (Tap — short press) ──────────────────────────────────────────
+media_volume_down_tap:
+  alias: "Media Volume Down (Tap)"
+  icon: mdi:volume-minus
+  description: "Short press volume down — MXN10 -3 steps in Audio, 2 IR pulses in Cinema."
+  sequence:
+    - choose:
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Audio"
+          sequence:
+            - repeat:
+                count: 3
+                sequence:
+                  - action: media_player.volume_down
+                    target:
+                      entity_id: media_player.mxn10_2e_2
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Cinema"
+          sequence:
+            - repeat:
+                count: 2
+                sequence:
+                  - action: remote.send_command
+                    target:
+                      entity_id: remote.ir_universal_remote_hub
+                    data:
+                      command: "b64:JgBYAAABHI8QFBATERMRExESERISExE2EBQREhETERIRNxE2ETYRExETERMQExE3ERIREhE3ETYRNxE2EDcRExE3EDYRFBESEQAFhAABHEkRAAvrAAEcSREADQU="
+                  - delay: 0.15
+
+# ── Volume Down (Hold — repeat events) ───────────────────────────────────────
+media_volume_down_hold:
+  alias: "Media Volume Down (Hold)"
+  icon: mdi:volume-minus
+  mode: single
+  description: "Hold volume down — MXN10 -1 step in Audio, 1 IR pulse in Cinema."
+  sequence:
+    - choose:
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Audio"
+          sequence:
+            - action: media_player.volume_down
+              target:
+                entity_id: media_player.mxn10_2e_2
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Cinema"
+          sequence:
+            - action: remote.send_command
+              target:
+                entity_id: remote.ir_universal_remote_hub
+              data:
+                command: "b64:JgBYAAABHI8QFBATERMRExESERISExE2EBQREhETERIRNxE2ETYRExETERMQExE3ERIREhE3ETYRNxE2EDcRExE3EDYRFBESEQAFhAABHEkRAAvrAAEcSREADQU="
+
+# ── Toggle Mode (short-press ON) ─────────────────────────────────────────────
+toggle_media_mode:
+  alias: "Toggle Media Mode"
+  icon: mdi:swap-horizontal
+  description: "Cycle through Off → Audio → Cinema → Off."
+  sequence:
+    - choose:
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Off"
+          sequence:
+            - action: script.activate_audio_mode
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Audio"
+          sequence:
+            - action: script.activate_cinema_mode
+        - conditions:
+            - condition: state
+              entity_id: input_select.media_system_mode
+              state: "Cinema"
+          sequence:
+            - action: script.media_system_off
