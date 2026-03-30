@@ -1,8 +1,18 @@
 # ─── Media System Scripts ─────────────────────────────────────────────────────
-# TV power: network control via Android TV Remote (media_player.tpm191e)
-# TV state: read from Cast (media_player.65oled865_12) — always accurate
+# TV power: discrete IR on/off via Broadlink (always works, even when TV WiFi is asleep)
+# TV state: read from Cast (media_player.65oled865_12) — accurate when TV is on
 # MXN10: native Cambridge Audio integration (media_player.mxn10_2e_2)
-# IR: Broadlink for home cinema amp and audio switch only
+# IR: Broadlink for TV, home cinema amp, and audio switch
+
+# ── IR Code Reference ────────────────────────────────────────────────────────
+# TV power on:       discrete ON (not toggle)
+# TV power off:      discrete OFF (not toggle)
+# Home cinema on:    discrete ON
+# Home cinema off:   discrete OFF
+# Cinema volume up:  volume +
+# Cinema volume down: volume -
+# Audio switch → TV:       switch to TV/cinema input
+# Audio switch → streamer: switch to MXN10/music input
 
 # ── Activate Audio Mode ──────────────────────────────────────────────────────
 activate_audio_mode:
@@ -16,16 +26,14 @@ activate_audio_mode:
           entity_id: input_select.media_system_mode
           state: "Cinema"
       then:
-        # Turn off TV via network (discrete off — no toggle risk!)
-        - if:
-            - condition: template
-              value_template: "{{ states('media_player.65oled865_12') not in ['off', 'unavailable', 'unknown'] }}"
-          then:
-            - action: media_player.turn_off
-              target:
-                entity_id: media_player.tpm191e
-            - delay: 0.5
-        # Turn off home cinema amp
+        # Turn off TV via discrete IR off
+        - action: remote.send_command
+          target:
+            entity_id: remote.ir_universal_remote_hub
+          data:
+            command: "b64:JgCwAFQdDh0ODw0PDhwcDw4PDg8NDw0PDg4ODg8ODg8MDw4PDg4dDg4cDg8OAAqgVB0OHQ4PDg4NHhwPDQ8ODw0ODg8ODw0PDg4NDw4PDQ8NEBwPDB4NDw4ACqBVHQ4dDQ8NDw4dHA8ODwwPDg8ODg4PDg4ODg0PDg8ODw0PHA4OHQ4PDQAKoFQdDh0NDw4ODh0cDw0PDg8NDw6PDg8NDg4ODg8NDw4PDg8bDw0dDg8OAA0F"
+        - delay: 0.5
+        # Turn off home cinema amp via discrete IR off
         - action: remote.send_command
           target:
             entity_id: remote.ir_universal_remote_hub
@@ -53,7 +61,7 @@ activate_audio_mode:
 activate_cinema_mode:
   alias: "Activate Cinema Mode"
   icon: mdi:filmstrip
-  description: "Power-cycle MXN10 to wake home cinema amp, turn on TV, switch audio to TV input."
+  description: "Power-cycle MXN10 to wake home cinema amp, turn on TV via IR, switch audio to TV input."
   sequence:
     # Power-cycle MXN10 (off then on) to wake the amp via trigger
     - action: media_player.turn_off
@@ -64,16 +72,14 @@ activate_cinema_mode:
       target:
         entity_id: media_player.mxn10_2e_2
     - delay: 3
-    # Turn on TV via network (discrete on — no toggle risk!)
-    - if:
-        - condition: template
-          value_template: "{{ states('media_player.65oled865_12') in ['off', 'unavailable', 'unknown'] }}"
-      then:
-        - action: media_player.turn_on
-          target:
-            entity_id: media_player.tpm191e
-        - delay: 3
-    # Turn on home cinema amp
+    # Turn on TV via discrete IR on (works even when TV WiFi is asleep)
+    - action: remote.send_command
+      target:
+        entity_id: remote.ir_universal_remote_hub
+      data:
+        command: "b64:JgCoAFQeDR0ODw4PKSwNDw4PDg4NDw4PDg4ODg4PDQ8NDw4PHA8OHA0PDgAKoFUdDh0ODg4OKiwODw0PDQ8ODw0PDg4ODwwPDg8ODw0PHA8NHQ4PDQAKoVQdDh0ODg4OKysODw0PDQ8ODw4PDQ8ODQ4PDQ8ODw4PGw8NHg0PDgAKoFQdDhwODg4PKiwNDw0PDg8ODw0PDg0PDg0PDg8ODw0PGw8OHQ4PDQANBQ=="
+    - delay: 3
+    # Turn on home cinema amp via discrete IR on
     - action: remote.send_command
       target:
         entity_id: remote.ir_universal_remote_hub
@@ -96,27 +102,25 @@ activate_cinema_mode:
 media_system_off:
   alias: "Media System Off"
   icon: mdi:power
-  description: "Turn everything off. Discrete off commands — safe to repeat."
+  description: "Turn everything off. Discrete IR off commands — safe to repeat."
   sequence:
     # Always turn off MXN10
     - action: media_player.turn_off
       target:
         entity_id: media_player.mxn10_2e_2
-    # Always turn off home cinema amp (discrete off IR)
+    # Always turn off home cinema amp (discrete IR off)
     - action: remote.send_command
       target:
         entity_id: remote.ir_universal_remote_hub
       data:
         command: "b64:JgBoAAABHI8REhEUEBMREhETEhIREhE3ERMQExESEhMRNRE3ETYRExE2ETcRNhE2ETcRExATETcREhETEBMSEhETEDcRNhETEQAFhAABHEkRAAvrAAEdSBEAC+sAAR1IEQAL6wABHUkQAA0F"
     - delay: 0.5
-    # Turn off TV via network (discrete off — always safe)
-    - if:
-        - condition: template
-          value_template: "{{ states('media_player.65oled865_12') not in ['off', 'unavailable', 'unknown'] }}"
-      then:
-        - action: media_player.turn_off
-          target:
-            entity_id: media_player.tpm191e
+    # Turn off TV via discrete IR off (always safe to send)
+    - action: remote.send_command
+      target:
+        entity_id: remote.ir_universal_remote_hub
+      data:
+        command: "b64:JgCwAFQdDh0ODw0PDhwcDw4PDg8NDw0PDg4ODg8ODg8MDw4PDg4dDg4cDg8OAAqgVB0OHQ4PDg4NHhwPDQ8ODw0ODg8ODw0PDg4NDw4PDQ8NEBwPDB4NDw4ACqBVHQ4dDQ8NDw4dHA8ODwwPDg8ODg4PDg4ODg0PDg8ODw0PHA4OHQ4PDQAKoFQdDh0NDw4ODh0cDw0PDg8NDw6PDg8NDg4ODg8NDw4PDg8bDw0dDg8OAA0F"
     # Reset mode
     - service: input_select.select_option
       data:
@@ -127,19 +131,25 @@ media_system_off:
 toggle_tv:
   alias: "Toggle TV"
   icon: mdi:television
-  description: "Toggle TV on/off based on actual Cast state, using network control."
+  description: "Toggle TV on/off using discrete IR codes based on Cast state."
   sequence:
     - if:
         - condition: template
           value_template: "{{ states('media_player.65oled865_12') in ['off', 'unavailable', 'unknown'] }}"
       then:
-        - action: media_player.turn_on
+        # TV is off → discrete IR on
+        - action: remote.send_command
           target:
-            entity_id: media_player.tpm191e
+            entity_id: remote.ir_universal_remote_hub
+          data:
+            command: "b64:JgCoAFQeDR0ODw4PKSwNDw4PDg4NDw4PDg4ODg4PDQ8NDw4PHA8OHA0PDgAKoFUdDh0ODg4OKiwODw0PDQ8ODw0PDg4ODwwPDg8ODw0PHA8NHQ4PDQAKoVQdDh0ODg4OKysODw0PDQ8ODw4PDQ8ODQ4PDQ8ODw4PGw8NHg0PDgAKoFQdDhwODg4PKiwNDw0PDg8ODw0PDg0PDg0PDg8ODw0PGw8OHQ4PDQANBQ=="
       else:
-        - action: media_player.turn_off
+        # TV is on → discrete IR off
+        - action: remote.send_command
           target:
-            entity_id: media_player.tpm191e
+            entity_id: remote.ir_universal_remote_hub
+          data:
+            command: "b64:JgCwAFQdDh0ODw0PDhwcDw4PDg8NDw0PDg4ODg8ODg8MDw4PDg4dDg4cDg8OAAqgVB0OHQ4PDg4NHhwPDQ8ODw0ODg8ODw0PDg4NDw4PDQ8NEBwPDB4NDw4ACqBVHQ4dDQ8NDw4dHA8ODwwPDg8ODg4PDg4ODg0PDg8ODw0PHA4OHQ4PDQAKoFQdDh0NDw4ODh0cDw0PDg8NDw6PDg8NDg4ODg8NDw4PDg8bDw0dDg8OAA0F"
 
 # ── Volume Up (Tap — short press) ────────────────────────────────────────────
 media_volume_up_tap:
